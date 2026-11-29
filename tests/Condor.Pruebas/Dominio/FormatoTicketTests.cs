@@ -202,6 +202,171 @@ public class FormatoTicketTests
         Assert.EndsWith("92.40", linea.Texto);
     }
 
+    // HU-18: la reimpresión (T-77).
+
+    [Fact]
+    public void La_reimpresion_de_un_comprobante_ya_impreso_dice_que_es_copia()
+    {
+        var boleta = Boleta();
+        boleta.Impresiones = 1;
+
+        var ticket = FormatoTicket.Generar(DatosPrueba.Empresa(), boleta);
+
+        var copia = ticket.Lineas.Single(l => l.Texto == FormatoTicket.MarcaCopia);
+        Assert.True(copia.Negrita);
+        Assert.Equal(Alineacion.Centro, copia.Alineacion);
+        // Va justo debajo del número.
+        Assert.Equal("B001-00000012", ticket.Lineas[ticket.Lineas.IndexOf(copia) - 1].Texto);
+    }
+
+    [Fact]
+    public void Si_nunca_se_imprimio_el_ticket_es_el_original()
+    {
+        var texto = FormatoTicket.Generar(DatosPrueba.Empresa(), Boleta()).ComoTexto();
+
+        Assert.DoesNotContain("COPIA", texto);
+    }
+
+    [Theory]
+    [InlineData(32)]
+    [InlineData(42)]
+    public void La_marca_de_copia_no_pasa_del_ancho(int columnas)
+    {
+        var boleta = Boleta();
+        boleta.Impresiones = 3;
+
+        var ticket = FormatoTicket.Generar(DatosPrueba.Empresa(), boleta, columnas);
+
+        Assert.All(ticket.Lineas, l => Assert.True(l.Texto.Length <= columnas, $"{l.Texto.Length} > {columnas}: {l.Texto}"));
+        Assert.Contains("COPIA", ticket.ComoTexto());
+    }
+
+    // HU-08: la nota de venta (T-67).
+
+    private static Comprobante NotaVenta(Cliente? cliente = null)
+    {
+        var boleta = Boleta();
+        var nota = EmisionComprobante.Preparar(new SolicitudEmision(TipoEmision.NotaVenta, boleta.Detalle, cliente));
+        nota.Numero = 7;
+        nota.Fecha = boleta.Fecha;
+        nota.TerminalNombre = boleta.TerminalNombre;
+        return nota;
+    }
+
+    [Fact]
+    public void La_nota_de_venta_lleva_su_numero_el_total_y_la_leyenda_de_documento_interno()
+    {
+        var texto = FormatoTicket.Generar(DatosPrueba.Empresa(), NotaVenta()).ComoTexto();
+
+        Assert.Contains("NOTA DE VENTA", texto);
+        Assert.Contains("NV01-00000007", texto);
+        Assert.Contains("TOTAL        S/      182.90", texto);
+        Assert.Contains("SON: CIENTO OCHENTA Y DOS CON 90/100 SOLES", texto);
+        // La leyenda ocupa varias líneas del papel.
+        Assert.Contains("Documento interno de control.", texto);
+        Assert.Contains("No es comprobante de pago", string.Join(" ", texto.Split(Environment.NewLine, StringSplitOptions.TrimEntries)));
+    }
+
+    [Fact]
+    public void La_nota_de_venta_no_desglosa_el_IGV_ni_dice_ser_representacion_impresa()
+    {
+        var texto = FormatoTicket.Generar(DatosPrueba.Empresa(), NotaVenta()).ComoTexto();
+
+        Assert.DoesNotContain("OP. GRAVADA", texto);
+        Assert.DoesNotContain("IGV", texto);
+        Assert.DoesNotContain("Representación impresa", texto);
+        Assert.DoesNotContain("ELECTRÓNICA", texto);
+    }
+
+    [Fact]
+    public void La_nota_de_venta_con_cliente_imprime_su_nombre()
+    {
+        var cliente = DatosPrueba.ClienteDni();
+        cliente.Id = 5;
+
+        var texto = FormatoTicket.Generar(DatosPrueba.Empresa(), NotaVenta(cliente)).ComoTexto();
+
+        Assert.Contains("Cliente: Juan Pérez Quispe", texto);
+        Assert.Contains("DNI: 45879632", texto);
+    }
+
+    [Theory]
+    [InlineData(32)]
+    [InlineData(48)]
+    public void La_leyenda_de_la_nota_de_venta_no_pasa_del_ancho(int columnas)
+    {
+        var ticket = FormatoTicket.Generar(DatosPrueba.Empresa(), NotaVenta(), columnas);
+
+        Assert.All(ticket.Lineas, l => Assert.True(l.Texto.Length <= columnas, $"{l.Texto.Length} > {columnas}: {l.Texto}"));
+    }
+
+    // HU-09: la proforma (T-72).
+
+    private static Comprobante Proforma(Cliente? cliente = null)
+    {
+        var boleta = Boleta();
+        var proforma = EmisionComprobante.Preparar(new SolicitudEmision(TipoEmision.Proforma, boleta.Detalle, cliente));
+        proforma.Numero = 4;
+        proforma.Fecha = boleta.Fecha;
+        proforma.TerminalNombre = boleta.TerminalNombre;
+        proforma.ValidaHasta = new DateOnly(2026, 10, 27);
+        return proforma;
+    }
+
+    [Fact]
+    public void La_proforma_dice_hasta_cuando_valen_sus_precios()
+    {
+        var texto = FormatoTicket.Generar(DatosPrueba.Empresa(), Proforma()).ComoTexto();
+
+        Assert.Contains("PROFORMA", texto);
+        Assert.Contains("PR01-00000004", texto);
+        Assert.Contains("Válida hasta: 27/10/2026", texto);
+        Assert.Contains("Precios válidos hasta el 27/10/2026.", texto);
+        Assert.Contains("Cotización sin valor tributario.", texto);
+    }
+
+    [Fact]
+    public void La_proforma_desglosa_el_IGV_para_el_cliente_de_obra()
+    {
+        var texto = FormatoTicket.Generar(DatosPrueba.Empresa(), Proforma()).ComoTexto();
+
+        Assert.Contains("OP. GRAVADA  S/      155.00", texto);
+        Assert.Contains("IGV 18%      S/       27.90", texto);
+        Assert.Contains("TOTAL        S/      182.90", texto);
+        Assert.DoesNotContain("Representación impresa", texto);
+    }
+
+    [Fact]
+    public void La_proforma_a_una_constructora_lleva_su_RUC()
+    {
+        var cliente = DatosPrueba.ClienteRuc();
+        cliente.Id = 9;
+
+        var texto = FormatoTicket.Generar(DatosPrueba.Empresa(), Proforma(cliente)).ComoTexto();
+
+        Assert.Contains("Cliente: Constructora Valle de Majes S.A.C.", texto);
+        Assert.Contains("RUC: 20131312955", texto);
+        Assert.DoesNotContain("Forma de pago", texto);
+    }
+
+    [Fact]
+    public void Las_boletas_no_llevan_vigencia()
+    {
+        var texto = FormatoTicket.Generar(DatosPrueba.Empresa(), Boleta()).ComoTexto();
+
+        Assert.DoesNotContain("Válida hasta", texto);
+    }
+
+    [Theory]
+    [InlineData(32)]
+    [InlineData(48)]
+    public void La_proforma_no_pasa_del_ancho(int columnas)
+    {
+        var ticket = FormatoTicket.Generar(DatosPrueba.Empresa(), Proforma(), columnas);
+
+        Assert.All(ticket.Lineas, l => Assert.True(l.Texto.Length <= columnas, $"{l.Texto.Length} > {columnas}: {l.Texto}"));
+    }
+
     [Theory]
     [InlineData("uno dos tres", 7, new[] { "uno dos", "tres" })]
     [InlineData("abcdefghij", 4, new[] { "abcd", "efgh", "ij" })]

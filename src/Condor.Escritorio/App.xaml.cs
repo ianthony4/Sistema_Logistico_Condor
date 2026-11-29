@@ -25,6 +25,8 @@ public partial class App : Application
     private AvisoCatalogo? _avisoCatalogo;
     private DispatcherTimer? _monitorConexion;
     private DispatcherTimer? _temporizadorReenvio;
+    private DispatcherTimer? _temporizadorGuias;
+    private ConfiguracionSunat? _sunat;
     private bool _baseDatosLista;
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -50,7 +52,7 @@ public partial class App : Application
         // MAESTRO, sin pedir usuario ni contraseña.
         var comprobantes = new ComprobanteRepositorio(Conexiones);
         _vm = new MainViewModel(new ProductoRepositorio(Conexiones), new ClienteRepositorio(Conexiones), comprobantes,
-            new ProveedorRepositorio(Conexiones));
+            new ProveedorRepositorio(Conexiones), new CompraRepositorio(Conexiones));
         _vm.IniciarSesion(Sesion.Local(nombreEquipo));
 
         // T-06: cada 5 s se comprueba la PC principal; si no responde se
@@ -71,6 +73,7 @@ public partial class App : Application
         // HU-07: cada boleta se envía a la SUNAT al emitirla. Sin la sección
         // Sunat en condor.json se emite igual y queda pendiente de envío.
         var sunat = CargarSunat();
+        _sunat = sunat;
         var servicioSunat = sunat.Configurada ? new ServicioEnvioSunat(sunat) : null;
         var registroSunat = new EnvioSunatRepositorio(Conexiones);
         _vm.EnvioSunat = new EnvioSunatViewModel(servicioSunat, new EmpresaRepositorio(Conexiones), registroSunat);
@@ -85,6 +88,17 @@ public partial class App : Application
         {
             _temporizadorReenvio = new DispatcherTimer { Interval = TimeSpan.FromMinutes(sunat.ReenvioMinutos) };
             _temporizadorReenvio.Tick += async (_, _) => await _vm.ReenvioSunat.ReenviarAsync();
+        }
+
+        // HU-10: las guías se emiten en cualquier PC; se envían desde la que
+        // tiene las credenciales de la API de guías, y sus pendientes se
+        // consultan o reenvían cada ReenvioMinutos.
+        IEnvioGuiaSunat? servicioGuias = sunat.GuiasConfiguradas ? new ServicioGuiaSunat(sunat) : null;
+        _vm.ConfigurarGuias(new GuiaRemisionRepositorio(Conexiones), new EmpresaRepositorio(Conexiones), servicioGuias);
+        if (servicioGuias is not null && sunat.ReenviaPendientes)
+        {
+            _temporizadorGuias = new DispatcherTimer { Interval = TimeSpan.FromMinutes(sunat.ReenvioMinutos) };
+            _temporizadorGuias.Tick += async (_, _) => await ReenviarGuiasAsync();
         }
 
         // HU-15: el respaldo se genera en la PC principal, donde se conecta el
@@ -173,6 +187,15 @@ public partial class App : Application
                 ? $"Conectado a la base de datos central ({_config})."
                 : $"Conectado a {_config}. Base de datos actualizada ({aplicadas} migraciones).";
 
+            // T-99: en producción, avisar lo que falta para facturar de verdad.
+            if (_sunat is { EsProduccion: true } sunat)
+            {
+                var pendientes = ChequeoProduccion.Pendientes(sunat, await new EmpresaRepositorio(Conexiones).ObtenerAsync());
+                if (pendientes.Count > 0)
+                    MessageBox.Show("Antes de facturar en producción falta:\n\n• " + string.Join("\n• ", pendientes),
+                        "Puesta en producción", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+
             // HU-15, criterio 2: si el último respaldo tiene más de 24 horas, se avisa.
             if (_vm.AvisoRespaldo is { } avisoRespaldo)
                 await avisoRespaldo.RevisarAsync();
@@ -184,6 +207,7 @@ public partial class App : Application
                 _temporizadorReenvio?.Start();
                 _ = reenvio.ReenviarAsync();
             }
+            _temporizadorGuias?.Start();
         }
         catch (SinConexionException)
         {
@@ -198,8 +222,26 @@ public partial class App : Application
         }
     }
 
+    /// <summary>Vuelta del reenvío de guías (HU-10); sin la PC principal o sin internet, espera a la siguiente.</summary>
+    private async Task ReenviarGuiasAsync()
+    {
+        if (_vm?.EnvioGuias is not { Configurado: true } envio)
+            return;
+        try
+        {
+            var resultado = await envio.ReenviarPendientesAsync();
+            if (resultado.Aceptadas + resultado.Rechazadas > 0)
+                _vm.Mensaje = resultado.Resumen;
+        }
+        catch (SinConexionException)
+        {
+            _vm.Conexion?.MarcarSinConexion();
+        }
+    }
+
     protected override async void OnExit(ExitEventArgs e)
     {
+        _temporizadorGuias?.Stop();
         _monitorConexion?.Stop();
         _temporizadorReenvio?.Stop();
         if (_avisoCatalogo is not null)
