@@ -55,7 +55,7 @@ public class HU09_ProformasTests
 
         var ticket = Assert.Single(ticketera.Impresos).ComoTexto();
         Assert.Contains("PROFORMA", ticket);
-        Assert.Contains($"Válida hasta: {hoy.AddDays(6):dd/MM/yyyy}", ticket);
+        Assert.Contains($"Válida hasta: {hoy.AddDays(6):dd'/'MM'/'yyyy}", ticket);
     }
 
     [FactConBD]
