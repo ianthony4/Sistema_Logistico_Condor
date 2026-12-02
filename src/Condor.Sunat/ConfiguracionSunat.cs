@@ -189,7 +189,7 @@ public sealed class ConfiguracionSunat
         var certificado = CertificadoDigital.Cargar(ruta, ClaveCertificado);
         if (EsProduccion && CertificadoDigital.Vencido(certificado))
             throw new CertificadoInvalidoException(
-                $"El certificado digital venció el {certificado.NotAfter:dd/MM/yyyy}: renuévelo con la entidad certificadora.");
+                $"El certificado digital venció el {certificado.NotAfter:dd'/'MM'/'yyyy}: renuévelo con la entidad certificadora.");
         return certificado;
     }
 

@@ -53,7 +53,7 @@ public sealed class ReenvioSunatViewModel : ObservableObject
                 return null;
             var texto = _resumen.Cantidad == 1 ? "1 pendiente SUNAT" : $"{_resumen.Cantidad} pendientes SUNAT";
             if (PorVencer)
-                texto += $" · el más antiguo es del {_resumen.MasAntiguo!.Value.ToLocalTime():dd/MM}: vence el plazo de 3 días";
+                texto += $" · el más antiguo es del {_resumen.MasAntiguo!.Value.ToLocalTime():dd'/'MM}: vence el plazo de 3 días";
             return texto;
         }
     }

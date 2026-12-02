@@ -100,7 +100,7 @@ public class GuiaRemisionRepositorioTests
         await repo.RegistrarFallaAsync(guia.Id, "Sin internet");
         await repo.RegistrarImpresionAsync(guia.Id);
 
-        var porNombre = await repo.BuscarAsync(new FiltroGuias(Texto: nombre[..18].Replace("Ñ", "N")));
+        var porNombre = await repo.BuscarAsync(new FiltroGuias(Texto: nombre[..^2].Replace("Ñ", "N")));
         var porNumero = await repo.BuscarAsync(new FiltroGuias(Hoy, Hoy, guia.NumeroCompleto));
 
         var encontrada = Assert.Single(porNombre);

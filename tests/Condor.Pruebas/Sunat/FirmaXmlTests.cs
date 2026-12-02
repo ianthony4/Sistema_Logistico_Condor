@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Xml;
 using Condor.Dominio.Entidades;
@@ -76,7 +77,10 @@ public class FirmaXmlTests
             var pfx = Path.Combine(carpeta, "certificado.pfx");
             File.WriteAllBytes(pfx, Certificado.Export(X509ContentType.Pfx, "clave123"));
             var pem = Path.Combine(carpeta, "certificado.pem");
-            File.WriteAllText(pem, Certificado.GetRSAPrivateKey()!.ExportPkcs8PrivateKeyPem() + "\n" + Certificado.ExportCertificatePem());
+            using var clave = RSA.Create();
+            clave.ImportEncryptedPkcs8PrivateKey("clave123", Certificado.GetRSAPrivateKey()!.ExportEncryptedPkcs8PrivateKey("clave123",
+                new PbeParameters(PbeEncryptionAlgorithm.Aes256Cbc, HashAlgorithmName.SHA256, 1000)), out _);
+            File.WriteAllText(pem, clave.ExportPkcs8PrivateKeyPem() + "\n" + Certificado.ExportCertificatePem());
 
             Assert.True(CertificadoDigital.Cargar(pfx, "clave123").HasPrivateKey);
             Assert.True(CertificadoDigital.Cargar(pem).HasPrivateKey);
