@@ -112,7 +112,7 @@ public sealed class RespaldoViewModel : ObservableObject
     }
 
     public string TextoUltimo => Ultimo is { } r
-        ? $"Último respaldo: {r.TerminadoEn.ToLocalTime():dd/MM/yyyy HH:mm}, {r.Archivo} ({r.Tamano})."
+        ? $"Último respaldo: {r.TerminadoEn.ToLocalTime():dd'/'MM'/'yyyy HH:mm}, {r.Archivo} ({r.Tamano})."
         : "Aún no se ha generado ningún respaldo.";
 
     public ObservableCollection<Respaldo> Recientes { get; } = new();

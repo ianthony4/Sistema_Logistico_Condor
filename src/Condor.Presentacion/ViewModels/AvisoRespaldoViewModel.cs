@@ -65,7 +65,7 @@ public sealed class AvisoRespaldoViewModel : ObservableObject
 
         Aviso = ultimo is null
             ? "Aún no se ha generado ningún respaldo de la base de datos. Conecte el disco externo a la PC principal y pulse Respaldo (F9)."
-            : $"El último respaldo es del {ultimo.TerminadoEn.ToLocalTime():dd/MM/yyyy HH:mm} (hace {Hace(ahora - ultimo.TerminadoEn)}). " +
+            : $"El último respaldo es del {ultimo.TerminadoEn.ToLocalTime():dd'/'MM'/'yyyy HH:mm} (hace {Hace(ahora - ultimo.TerminadoEn)}). " +
               "Genere uno nuevo: conecte el disco externo a la PC principal y pulse Respaldo (F9).";
     }
 

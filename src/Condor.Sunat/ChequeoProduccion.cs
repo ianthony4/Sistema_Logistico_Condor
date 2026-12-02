@@ -42,7 +42,7 @@ public static class ChequeoProduccion
                 var certificado = config.CargarCertificado(empresa.Ruc, carpeta);
                 var momento = ahora ?? DateTime.Now;
                 if (certificado.NotAfter < momento.AddDays(DiasAvisoCertificado))
-                    pendientes.Add($"El certificado digital vence el {certificado.NotAfter:dd/MM/yyyy}: tramite su renovación.");
+                    pendientes.Add($"El certificado digital vence el {certificado.NotAfter:dd'/'MM'/'yyyy}: tramite su renovación.");
             }
             catch (Exception ex) when (ex is CertificadoInvalidoException or IOException or System.Security.Cryptography.CryptographicException)
             {
